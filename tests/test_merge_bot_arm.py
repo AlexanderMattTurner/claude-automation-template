@@ -47,6 +47,8 @@ if args[:1] == ["api"] and len(args) == 2:
         sys.exit(f"fake gh: unmodelled path {path}")
 elif args == ["repo", "view", "o/r", "--json", REPO_FIELDS]:
     print(json.dumps(world["repo"]))
+elif args == ["pr", "view", "7", "--json", "isInMergeQueue", "--jq", ".isInMergeQueue"]:
+    print("true" if world["pr"].get("queued") else "false")
 elif args == ["pr", "merge", "7", "--disable-auto"]:
     if world["refuse"] == "disable":
         sys.exit("fake gh: Resource not accessible by integration")
@@ -57,6 +59,8 @@ elif args[:4] == ["pr", "merge", "7", "--auto"] and args[4] in ("--merge", "--sq
         sys.exit("fake gh: Resource not accessible by integration")
     if world["clean"]:
         world["pr"].update(state="closed", merged=True)
+    elif world["queue"]:
+        world["pr"].update(auto_merge=None, queued=True)
     else:
         world["pr"]["auto_merge"] = {
             "enabled_by": {"login": "merge-bot[bot]"},
@@ -93,12 +97,19 @@ def run(
     state="open",
     refuse=None,
     clean=False,
+    queue=False,
+    queued=False,
     repo=None,
     sender="owner",
 ):
     """Run the script against a fake PR #7. Returns (result, merge calls, PR)."""
     world = {
-        "pr": {"state": state, "merged": False, "auto_merge": auto_merge},
+        "pr": {
+            "state": state,
+            "merged": False,
+            "auto_merge": auto_merge,
+            "queued": queued,
+        },
         "repo": allowed(merge=True, squash=True, rebase=True) if repo is None else repo,
         "permissions": {
             "owner": "admin",
@@ -108,6 +119,7 @@ def run(
         },
         "refuse": refuse,
         "clean": clean,
+        "queue": queue,
     }
     (tmp_path / "world.json").write_text(json.dumps(world), encoding="utf-8")
     stub = tmp_path / "gh"
@@ -262,3 +274,20 @@ def test_a_refused_arm_from_scratch_does_not_claim_auto_merge_was_switched_off(
     assert res.returncode == 1
     assert merges == [["--auto", "--merge"]]
     assert "now OFF" not in res.stdout
+
+
+def test_a_pr_the_merge_queue_takes_in_counts_as_landing(tmp_path: Path):
+    res, merges, pr = run(tmp_path, "labeled", queue=True)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert merges == [["--auto", "--merge"]]
+    assert pr["auto_merge"] is None
+    assert "is in the merge queue" in res.stdout
+
+
+def test_a_queue_entry_from_before_the_run_does_not_count_when_the_arm_is_refused(
+    tmp_path: Path,
+):
+    res, merges, _ = run(tmp_path, "labeled", queued=True, refuse="arm")
+    assert res.returncode == 1
+    assert merges == [["--auto", "--merge"]]
+    assert "is in the merge queue" not in res.stdout
