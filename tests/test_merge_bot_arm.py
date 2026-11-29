@@ -98,12 +98,18 @@ def run(
     refuse=None,
     clean=False,
     queue=False,
+    queued=False,
     repo=None,
     sender="owner",
 ):
     """Run the script against a fake PR #7. Returns (result, merge calls, PR)."""
     world = {
-        "pr": {"state": state, "merged": False, "auto_merge": auto_merge},
+        "pr": {
+            "state": state,
+            "merged": False,
+            "auto_merge": auto_merge,
+            "queued": queued,
+        },
         "repo": allowed(merge=True, squash=True, rebase=True) if repo is None else repo,
         "permissions": {
             "owner": "admin",
@@ -276,3 +282,12 @@ def test_a_pr_the_merge_queue_takes_in_counts_as_landing(tmp_path: Path):
     assert merges == [["--auto", "--merge"]]
     assert pr["auto_merge"] is None
     assert "is in the merge queue" in res.stdout
+
+
+def test_a_queue_entry_from_before_the_run_does_not_count_when_the_arm_is_refused(
+    tmp_path: Path,
+):
+    res, merges, _ = run(tmp_path, "labeled", queued=True, refuse="arm")
+    assert res.returncode == 1
+    assert merges == [["--auto", "--merge"]]
+    assert "is in the merge queue" not in res.stdout
