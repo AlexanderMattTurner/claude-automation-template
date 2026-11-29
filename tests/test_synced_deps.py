@@ -95,6 +95,7 @@ def is_delivered(path: str) -> bool:
         covered not in excluded
         and path not in excluded
         and path not in path_list("OPT_IN_PATHS")
+        and path != ".github/workflows/template-sync-reusable.yaml"
     )
 
 
