@@ -33,6 +33,10 @@ set -euo pipefail
 # entry was written to keep out.
 is_excluded() {
   local candidate="$1" exclude
+  # A consumer's template-sync.yaml runs the TEMPLATE's copy of the reusable sync workflow, so a
+  # local copy is a definition nothing in that repo calls. Kept out of EXCLUDE_PATHS, which the
+  # inert-entry report reads as the repo's own list.
+  [[ "$candidate" = .github/workflows/template-sync-reusable.yaml ]] && return 0
   for exclude in "${EXCLUDE_PATHS[@]}"; do
     [[ "$candidate" = "$exclude" || "$candidate" = "$exclude"/* ]] && return 0
   done
