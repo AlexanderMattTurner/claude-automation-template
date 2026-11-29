@@ -363,6 +363,27 @@ def test_excluded_paths_are_not_synced(workdir: Path) -> None:
     assert not (child / "other" / "b.txt").exists()
 
 
+def test_the_reusable_sync_workflow_is_never_delivered(workdir: Path) -> None:
+    """A consumer runs the template's reusable sync workflow by remote ref, so a
+    local copy would be a definition nothing in the consumer calls."""
+    child = workdir / "child"
+    template = workdir / "template"
+    write(
+        template / ".github" / "workflows" / "template-sync-reusable.yaml",
+        "on: workflow_call\n",
+    )
+    write(template / ".github" / "workflows" / "lint.yaml", "on: push\n")
+    commit_all(template)
+
+    result, _ = run_sync(child, template, sync_paths=".github/workflows")
+    assert result.returncode == 0, result.stderr
+
+    assert (child / ".github" / "workflows" / "lint.yaml").exists()
+    assert not (
+        child / ".github" / "workflows" / "template-sync-reusable.yaml"
+    ).exists()
+
+
 def test_per_file_excludes_within_synced_directory(workdir: Path) -> None:
     """Individual files within a synced directory can be excluded."""
     child = workdir / "child"
