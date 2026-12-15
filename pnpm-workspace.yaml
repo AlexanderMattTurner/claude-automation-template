@@ -16,3 +16,9 @@ minimumReleaseAgeExclude:
 # only the wasm through web-tree-sitter, so its native build never runs.
 allowBuilds:
   tree-sitter-bash: false
+
+# Security overrides for transitive deps of markdownlint-cli2 (pnpm audit).
+overrides:
+  markdown-it: ">=15.0.3"
+  smol-toml: ">=1.8.1"
+  katex: ">=0.18.2"
