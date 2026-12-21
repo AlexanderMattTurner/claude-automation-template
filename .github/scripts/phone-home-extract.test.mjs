@@ -134,6 +134,17 @@ describe("phone-home-extract", () => {
     assert.equal(outputs.has_lessons, undefined);
   });
 
+  it("strips a comment that removing an inner comment reassembles", async () => {
+    const body = [
+      "## Lessons Learned",
+      "",
+      "- **What**: Add a retry to the fetch helper. <!<!-- x -->-- secret note -->",
+    ].join("\n");
+    const outputs = await run(body);
+    assert.equal(outputs.has_lessons, "true");
+    assert.doesNotMatch(readFileSync(LESSONS_FILE, "utf8"), /secret note/);
+  });
+
   it("extracts a trailing section whose body ends in blank lines", async () => {
     // The section runs to end-of-body with no heading after it — the branch of
     // the terminating lookahead that has to hand the trailing whitespace to
