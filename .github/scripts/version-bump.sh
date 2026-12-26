@@ -274,13 +274,14 @@ Use the changelog_draft tool to report the result."
   # that exit so an exhausted ladder degrades to the commit-list fallback —
   # prose is the only thing at stake, never the release itself.
   # `strings` rejects a missing/non-string field, and `jq -e` exits non-zero
-  # when nothing matches — both cases keep the fallback. An intentionally
-  # empty string from the model is honored (nothing user-visible to report).
+  # when nothing matches — both cases keep the fallback. An empty string means
+  # nothing user-visible to report. It still gets a dated entry, because
+  # release-canary.sh requires the top changelog version to equal npm's.
   RESPONSE_FILE=$(mktemp)
   if (anthropic_messages "$REQUEST_BODY" "$RESPONSE_FILE") &&
     DRAFTED=$(jq -er 'first(.content[]? | select(.type == "tool_use") | .input.changelog_section | strings)' \
       "$RESPONSE_FILE" 2>/dev/null); then
-    CHANGELOG_SECTION="$DRAFTED"
+    CHANGELOG_SECTION="${DRAFTED:-No user-visible changes.}"
     log "Using Claude-drafted changelog body."
   else
     log "⚠️ Claude changelog drafting failed; using fallback commit list."
