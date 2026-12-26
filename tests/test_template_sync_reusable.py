@@ -98,15 +98,18 @@ def test_the_caller_names_a_template_ref_and_passes_its_secrets():
     assert job["with"]["template-ref"]
     declared = _load(REUSABLE)[ON_KEY]["workflow_call"]["secrets"]
     # An explicit map, not `inherit`, which reaches no caller in another owner's
-    # organization. Each declared secret passes through under its own name, and the
-    # fallback login is the first rung the caller's repo has set.
+    # organization.
+    assert job["secrets"] == {name: f"${{{{ secrets.{name} }}}}" for name in declared}
+
+
+def test_the_resolve_step_gets_every_login_in_the_ladder():
     rungs = _ladder_rungs()
     assert rungs[-1] == "CLAUDE_CODE_OAUTH_TOKEN"
-    expected = {name: f"${{{{ secrets.{name} }}}}" for name in declared}
-    expected["CLAUDE_CODE_OAUTH_TOKEN_FALLBACK"] = (
-        "${{ " + " || ".join(f"secrets.{rung}" for rung in rungs[:-1]) + " }}"
-    )
-    assert job["secrets"] == expected
+    steps = _load(REUSABLE)["jobs"]["sync"]["steps"]
+    env = next(s for s in steps if s.get("id") == "resolve")["env"]
+    logins = [name for name in env if name.startswith("CLAUDE_CODE_OAUTH_TOKEN")]
+    assert logins == rungs
+    assert all(env[name] == f"${{{{ secrets.{name} }}}}" for name in rungs)
 
 
 STALE_ENV = REPO_ROOT / ".github" / "scripts" / "template-sync-stale-env.py"

@@ -61,11 +61,28 @@ on:
       TEMPLATE_SYNC_TOKEN_ORG:
         description: "Optional PAT with the `workflow` scope. Without it the sync PR triggers no CI, and a private template cannot be read."
         required: false
+      # The logins in lib/claude-oauth-ladder.bash, in the order the conflict
+      # resolver tries them. It moves to the next when one is refused.
       CLAUDE_CODE_OAUTH_TOKEN_FALLBACK:
-        description: "Optional first credential for the model tier of conflict resolution."
+        description: "Optional Claude login 1 for the model tier of conflict resolution."
+        required: false
+      CLAUDE_CODE_OAUTH_TOKEN_FALLBACK_2:
+        description: "Optional Claude login 2 for the model tier of conflict resolution."
+        required: false
+      CLAUDE_CODE_OAUTH_TOKEN_FALLBACK_3:
+        description: "Optional Claude login 3 for the model tier of conflict resolution."
+        required: false
+      CLAUDE_CODE_OAUTH_TOKEN_FALLBACK_4:
+        description: "Optional Claude login 4 for the model tier of conflict resolution."
+        required: false
+      CLAUDE_CODE_OAUTH_TOKEN_FALLBACK_5:
+        description: "Optional Claude login 5 for the model tier of conflict resolution."
+        required: false
+      CLAUDE_CODE_OAUTH_TOKEN_FALLBACK_6:
+        description: "Optional Claude login 6 for the model tier of conflict resolution."
         required: false
       CLAUDE_CODE_OAUTH_TOKEN:
-        description: "Optional credential for the model tier of conflict resolution, tried after the fallback token."
+        description: "Optional Claude login 7 for the model tier of conflict resolution."
         required: false
 
 env:
@@ -268,10 +285,13 @@ jobs:
         env:
           CONFLICT_FILES: ${{ steps.sync.outputs.conflict_files }}
           PR_NUMBER: ${{ steps.create-pr.outputs.pull-request-number }}
-          # token-fallback-ok: the dedicated CI token is preferred so a sync does not
-          # spend the operator's own account; CLAUDE_CODE_OAUTH_TOKEN is the same
-          # credential the ladder ends on, so the fallback costs nothing but order.
-          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN_FALLBACK || secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          CLAUDE_CODE_OAUTH_TOKEN_FALLBACK: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN_FALLBACK }}
+          CLAUDE_CODE_OAUTH_TOKEN_FALLBACK_2: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN_FALLBACK_2 }}
+          CLAUDE_CODE_OAUTH_TOKEN_FALLBACK_3: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN_FALLBACK_3 }}
+          CLAUDE_CODE_OAUTH_TOKEN_FALLBACK_4: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN_FALLBACK_4 }}
+          CLAUDE_CODE_OAUTH_TOKEN_FALLBACK_5: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN_FALLBACK_5 }}
+          CLAUDE_CODE_OAUTH_TOKEN_FALLBACK_6: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN_FALLBACK_6 }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           TRIGGERING_ACTOR: ${{ github.triggering_actor }}
           # The job token, never the org PAT. The model in this step reads
           # template text an outsider's merged change may carry. Fanout reads
