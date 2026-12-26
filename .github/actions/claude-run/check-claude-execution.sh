@@ -69,19 +69,11 @@ denied_tools="$(jq -c '
   elif has("permission_denials") then [.permission_denials[] | (.tool_name // "unnamed")]
   elif ((.permission_denials_count // 0) == 0) then []
   else null end' <<<"$result")"
-# Which FILE's shard each denial belongs to, as a `{file: [tool, …]}` object —
-# `null` when the log cannot support the attribution. The array above is a set
-# over the whole run, so on a fan-out it cannot say whether the denied shard is
-# the one that left conflict markers behind: three shards can resolve their files
-# while a fourth is denied, and that set reads identically to a run whose write
-# path was closed outright. The consumer joins this against the files that still
-# carry markers; the edit-tool vocabulary stays with that consumer, so this stays
-# free of repo-specific knowledge.
-#
-# `null` covers both unknowable cases: a log with no `.shards` (a single
-# claude-code-action run, which this script also gates) and a fan-out where any
-# shard could not name its own denied tools — a partial map would read downstream
-# as a complete one, which is the over-claim this check exists to remove.
+# Which FILE's shard each denial belongs to, as a `{file: [tool, …]}` object: the
+# array above covers the whole run, so it cannot name the shard that was denied.
+# `null` when the log cannot support that: no `.shards` (a single
+# claude-code-action run), or a shard that could not name its own denied tools,
+# because a partial map would read as a complete one.
 denials_by_file="$(jq -c '
   if (.shards | type) == "array"
      and (.shards | length) > 0

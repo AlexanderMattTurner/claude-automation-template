@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # kcov-exclude: a behavioral suite runs it as `bash <script>`, so no run is traced.
 # Sync template files into the current repo, producing outputs consumed by
-# .github/workflows/template-sync-reusable.yaml.
+# the template's reusable sync workflow.
 #
 # Inputs (env):
 #   EXCLUDE_PATHS     Space-separated paths to exclude. An entry names one file
@@ -36,6 +36,7 @@ is_excluded() {
   # A consumer's template-sync.yaml runs the TEMPLATE's copy of the reusable sync workflow, so a
   # local copy is a definition nothing in that repo calls. Kept out of EXCLUDE_PATHS, which the
   # inert-entry report reads as the repo's own list.
+  # allow-workflow-ref: the named workflow lives in the template repository.
   # allow-unsynced: .github/workflows/template-sync-reusable.yaml — this line is the skip, not a read.
   [[ "$candidate" = .github/workflows/template-sync-reusable.yaml ]] && return 0
   for exclude in "${EXCLUDE_PATHS[@]}"; do

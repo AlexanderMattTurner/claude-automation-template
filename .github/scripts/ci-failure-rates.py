@@ -289,15 +289,10 @@ def fetch_job_records(
         fetch = _default_fetch
 
     runs = _run_summaries(repo, fetch, branch=branch, max_runs=max_runs)
-    # A run that dies before any job starts — a caller granting fewer permissions
-    # than the reusable workflow it calls, an unresolvable `uses:`, invalid YAML —
-    # reports `startup_failure` and lists ZERO jobs. Aggregating by job name alone
-    # therefore drops it, and a workflow that never starts reads as no failures at
-    # all. Count the run itself, and skip the jobs call that can only come back
-    # empty. The key is the WORKFLOW name plus a suffix, because every other row
-    # is keyed by JOB name: a successful run of the same workflow contributes
-    # `hook-lifecycle`, never `Hook lifecycle`, so keying on the bare workflow
-    # name would build a denominator that no success can ever reach.
+    # A run that dies before any job starts reports `startup_failure` and lists
+    # ZERO jobs, so aggregating by job name alone drops it. Count the run itself
+    # and skip its jobs call. The key takes a suffix because every other row is
+    # keyed by JOB name: no successful run would ever add to a bare workflow name.
     startup_failures = [
         {
             "name": f"{run.get('name', '')} (workflow startup)",
