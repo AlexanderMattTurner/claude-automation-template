@@ -4,14 +4,15 @@
 # request for someone else to clean up later.
 #
 # This is a DRIVER, not a second resolver. Tier 2 is the resolver's own
-# auto-resolve/fanout.py — the same per-block bounded model runs the
-# merge-conflict resolver uses. A sync conflict is a marker-bearing file, which
-# is exactly fanout's input, so nothing here re-implements resolution.
+# auto-resolve/run-ladder.py — the same per-block bounded model runs, over the
+# same login ladder, that the merge-conflict resolver uses. A sync conflict is a
+# marker-bearing file, which is exactly the ladder's input, so nothing here
+# re-implements resolution or the retry rules between logins.
 #
 # Two tiers, cheapest first:
 #   1. STRUCTURAL — mergiraf re-merges from the markers, syntax-aware. Free, and
 #      the result is reproducible from the inputs by anyone.
-#   2. MODEL — fanout resolves whatever is left, one bounded run per file.
+#   2. MODEL — the ladder resolves whatever is left, one bounded run per file.
 #
 # Which tier resolved which file is the output that matters, because the
 # workflow's auto-merge predicate only accepts a sync whose every resolution was
@@ -20,10 +21,13 @@
 #
 # Env:
 #   CONFLICT_FILES           whitespace-separated marker-bearing paths (required)
-#   PR_NUMBER                the sync PR, for fanout's per-file prompt (required)
-#   CLAUDE_CODE_OAUTH_TOKEN  when unset, tier 2 is skipped and its files are
-#                            reported unresolved — the fallback to today's
-#                            behavior, where a human resolves the markers
+#   PR_NUMBER                the sync PR, for the per-file prompt (required)
+#   RUNNER_TEMP              where the ladder keeps its scratch files (required
+#                            when tier 2 runs)
+#   CLAUDE_CODE_OAUTH_TOKEN[_FALLBACK…]
+#                            the logins lib/claude-oauth-ladder.bash names. With
+#                            none set, tier 2 is skipped and its files are
+#                            reported unresolved, for a human to resolve
 #   MERGIRAF_BIN             test override for the structural tier
 #   GITHUB_OUTPUT            appended with:
 #                              deterministic=<paths mergiraf solved>
@@ -35,8 +39,13 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=.github/scripts/lib/merge-conflict.bash
 source "$(cd "${SCRIPT_DIR}/lib" && pwd)/merge-conflict.bash"
+# shellcheck source=.github/scripts/lib/claude-oauth-ladder.bash
+source "$(cd "${SCRIPT_DIR}/lib" && pwd)/claude-oauth-ladder.bash"
 
-# Tier 2 runs the resolver's fanout.py, and the resolver is its own repository
+has_login=false
+[[ -z "$(claude_oauth_ladder)" ]] || has_login=true
+
+# Tier 2 runs the resolver's run-ladder.py, and the resolver is its own repository
 # now — so the caller must stage it and say where. Required, not derived: an
 # empty default would silently skip the model tier and report every conflict
 # unresolved, which reads as "the model found nothing" rather than as a missing
@@ -85,22 +94,38 @@ fi
 # Tier 2: the model, over whatever structure could not settle.
 by_model=()
 if [[ ${#remaining[@]} -gt 0 ]]; then
-  if [[ -z "${CLAUDE_CODE_OAUTH_TOKEN:-}" ]]; then
-    echo "template-sync-resolve: no CLAUDE_CODE_OAUTH_TOKEN — leaving ${#remaining[@]} conflict(s) for a human."
+  if [[ "$has_login" == false ]]; then
+    echo "template-sync-resolve: no Claude login is set — leaving ${#remaining[@]} conflict(s) for a human."
   else
     echo "Handing ${#remaining[@]} conflict(s) to the model: ${remaining[*]}"
-    # fanout shells out to `claude`. Installing it here, only once this tier is
-    # reached, means a registry failure costs this tier alone: the structural
-    # results above still reach the branch.
-    if bash "${SCRIPT_DIR}/install-claude-cli.sh"; then
-      # fanout owns the per-file prompt, the concurrency bound and the actor gate.
+    # The ladder shells out to `claude`. Installing it here, only once this tier
+    # is reached, means a registry failure costs this tier alone: the structural
+    # results above still reach the branch. The resolver's own installer, so the
+    # CLI is the version its ladder installs and each rung finds it in place.
+    if bash "${RESOLVER_DIR}/install-claude-cli.sh"; then
+      # The ladder owns which failure moves to the next login; fanout, which it
+      # runs, owns the per-file prompt, the concurrency bound and the actor gate.
       # A file the model failed on must be reported unresolved rather than
       # collapsing the whole sync.
+      # A login's rung number is its place in the list, so the ladder's log names
+      # the right secret. The ladder steps over an empty rung.
+      # The ladder's outputs go to a scratch file: this step's own are below.
+      # 1200 seconds is shared by every rung and leaves the job's 30 minutes room
+      # for the steps around it.
       # echo-fallback-ok: the marker sweep below is the real verdict, not this exit status
-      CONFLICT_LIST="${remaining[*]}" \
-        MODIFY_DELETE_PATHS="" \
-        PR_NUMBER="$PR_NUMBER" \
-        python3 "${RESOLVER_DIR}/auto-resolve/fanout.py" ||
+      (
+        for i in "${!CLAUDE_OAUTH_LADDER_VARS[@]}"; do
+          login_var="${CLAUDE_OAUTH_LADDER_VARS[i]}"
+          export "RUNG_$((i + 1))_TOKEN=${!login_var:-}"
+        done
+        CONFLICT_LIST="${remaining[*]}" \
+          MODIFY_DELETE_PATHS="" \
+          PR_NUMBER="$PR_NUMBER" \
+          FANOUT_BUDGET_SECONDS=1200 \
+          AUTO_RESOLVE_DEAD_CREDENTIALS="${RUNNER_TEMP}/template-sync-dead-credentials.jsonl" \
+          GITHUB_OUTPUT="${RUNNER_TEMP}/template-sync-ladder-output" \
+          python3 "${RESOLVER_DIR}/auto-resolve/run-ladder.py"
+      ) ||
         echo "template-sync-resolve: the model tier exited non-zero; the marker sweep below decides." >&2
     else
       echo "template-sync-resolve: installing the claude CLI failed; the marker sweep below decides." >&2
@@ -129,7 +154,7 @@ for f in "${by_model[@]}"; do
     resolved_by_model+=("$f")
   fi
 done
-if [[ -z "${CLAUDE_CODE_OAUTH_TOKEN:-}" && ${#remaining[@]} -gt 0 ]]; then
+if [[ "$has_login" == false && ${#remaining[@]} -gt 0 ]]; then
   unresolved+=("${remaining[@]}")
 fi
 

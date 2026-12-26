@@ -25,6 +25,7 @@ from tests._helpers import REPO_ROOT
 WORKFLOWS = REPO_ROOT / ".github" / "workflows"
 CALLER = WORKFLOWS / "template-sync.yaml"
 REUSABLE = WORKFLOWS / "template-sync-reusable.yaml"
+LADDER = REPO_ROOT / ".github" / "scripts" / "lib" / "claude-oauth-ladder.bash"
 ON_KEY = True  # YAML 1.1 reads the unquoted `on` key as the boolean True.
 SCRIPT_REF = re.compile(r"(?P<prefix>\S*?)\.github/scripts/[\w.-]+")
 LEVEL = {"none": 0, "read": 1, "write": 2}
@@ -32,6 +33,16 @@ LEVEL = {"none": 0, "read": 1, "write": 2}
 
 def _load(path):
     return yaml.safe_load(path.read_text(encoding="utf-8"))
+
+
+def _ladder_rungs() -> list[str]:
+    """The Claude logins every credential ladder walks, in order."""
+    text = LADDER.read_text(encoding="utf-8")
+    block = re.search(
+        r"^CLAUDE_OAUTH_LADDER_VARS=\((?P<rungs>.*?)^\)", text, re.MULTILINE | re.DOTALL
+    )
+    assert block, f"no CLAUDE_OAUTH_LADDER_VARS in {LADDER}"
+    return block["rungs"].split()
 
 
 def _script_refs() -> list[tuple[str, str, str]]:
@@ -87,8 +98,18 @@ def test_the_caller_names_a_template_ref_and_passes_its_secrets():
     assert job["with"]["template-ref"]
     declared = _load(REUSABLE)[ON_KEY]["workflow_call"]["secrets"]
     # An explicit map, not `inherit`, which reaches no caller in another owner's
-    # organization. Each declared secret passes through under its own name.
+    # organization.
     assert job["secrets"] == {name: f"${{{{ secrets.{name} }}}}" for name in declared}
+
+
+def test_the_resolve_step_gets_every_login_in_the_ladder():
+    rungs = _ladder_rungs()
+    assert rungs[-1] == "CLAUDE_CODE_OAUTH_TOKEN"
+    steps = _load(REUSABLE)["jobs"]["sync"]["steps"]
+    env = next(s for s in steps if s.get("id") == "resolve")["env"]
+    logins = [name for name in env if name.startswith("CLAUDE_CODE_OAUTH_TOKEN")]
+    assert logins == rungs
+    assert all(env[name] == f"${{{{ secrets.{name} }}}}" for name in rungs)
 
 
 STALE_ENV = REPO_ROOT / ".github" / "scripts" / "template-sync-stale-env.py"
