@@ -61,13 +61,17 @@ read -ra conflicts <<<"${CONFLICT_FILES:?CONFLICT_FILES required}"
 # FILE is the ladder's JSON map of path to scratch file, null where a shard
 # delivered none. A path with nothing to install keeps its markers.
 install_sidecar_resolutions() {
-  local path source
+  local path source delivered
   [[ -s "$1" ]] || return 0
+  delivered="$(jq -r 'to_entries[] | select(.value) | [.key, .value] | @tsv' "$1")" || {
+    echo "::warning::template-sync-resolve: could not read the scratch resolutions in $1; those files keep their markers."
+    return 0
+  }
   while IFS=$'\t' read -r path source; do
     # A symlink would copy whatever it points at into the repository.
     [[ -s "$source" && ! -L "$source" ]] || continue
     cat "$source" >"$path"
-  done < <(jq -r 'to_entries[] | select(.value) | [.key, .value] | @tsv' "$1")
+  done <<<"$delivered"
 }
 
 deterministic=()
