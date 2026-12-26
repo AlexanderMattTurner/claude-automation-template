@@ -138,8 +138,10 @@ if [[ ${#remaining[@]} -gt 0 ]]; then
         done
         # The claude CLI refuses Edit and Write on some paths, such as .claude/.
         # The resolver names them, and its shards deliver those to scratch files.
+        # Both repos' shared-names.bash load once behind the same flag, so clear it
+        # or the resolver's lib.sh finds none of its own name readers.
         # shellcheck source=/dev/null
-        sidecar="$(source "${RESOLVER_DIR}/auto-resolve/lib.sh" && harness_unwritable_matches "${remaining[@]}")" || exit 1
+        sidecar="$(unset _SHARED_NAMES_SOURCED && source "${RESOLVER_DIR}/auto-resolve/lib.sh" && harness_unwritable_matches "${remaining[@]}")" || exit 1
         CONFLICT_LIST="${remaining[*]}" \
           MODIFY_DELETE_PATHS="" \
           SIDECAR_PATHS="$sidecar" \
