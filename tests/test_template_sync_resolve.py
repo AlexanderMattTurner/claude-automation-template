@@ -30,7 +30,10 @@ exit "$INSTALL_EXIT"
 STUB_MERGIRAF = """#!/usr/bin/env bash
 echo merged
 """
-STUB_RESOLVER_LIB = """harness_unwritable_matches() {
+# The real lib.sh defines its functions behind the load-once flag that the
+# template's own shared-names.bash also sets.
+STUB_RESOLVER_LIB = """[[ -n "${_SHARED_NAMES_SOURCED:-}" ]] && return 0
+harness_unwritable_matches() {
   printf '%s\\n' "$@" | grep '^\\.claude/' || true
 }
 """
