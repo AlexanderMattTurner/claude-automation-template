@@ -126,7 +126,7 @@ function makeSandbox(npmStubBody) {
 }
 
 /** Run the live script in `dir`; return {status, stderr, stdout}. */
-function runScript(dir, binDir) {
+function runScript(dir, binDir, extraEnv = {}) {
   const env = { ...process.env, PATH: `${binDir}:${process.env.PATH}` };
   // Clear every credential-ladder rung so the sandboxed runs never reach the
   // real Claude API and always take the commit-list changelog fallback.
@@ -139,6 +139,7 @@ function runScript(dir, binDir) {
   // In CI GITHUB_REF_NAME names the PR branch; drop it so the docs push targets
   // the sandbox's own branch (which the bare origin below rejects on purpose).
   delete env.GITHUB_REF_NAME;
+  Object.assign(env, extraEnv);
   const res = spawnSync("bash", [LIVE_SCRIPT], {
     cwd: dir,
     env,
@@ -213,6 +214,37 @@ test("tag is pushed before the docs push; a docs-push failure exits non-zero wit
       stderr.indexOf("Pushed tag v5.1.0") <
         stderr.indexOf("failed to push the release-docs update"),
       "tag must be pushed before the docs push is attempted",
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a release the model finds nothing user-visible in still gets a dated changelog entry", () => {
+  const { dir, binDir } = makeReleaseSandbox();
+  const response = JSON.stringify({
+    content: [{ type: "tool_use", input: { changelog_section: "" } }],
+  });
+  // Answers the Messages API call: body to curl's `-o` file, status to stdout.
+  writeFileSync(
+    join(binDir, "curl"),
+    `#!/usr/bin/env bash
+while (($#)); do
+  if [[ "$1" == -o ]]; then printf '%s' '${response}' >"$2"; fi
+  shift
+done
+printf 200
+`,
+  );
+  chmodSync(join(binDir, "curl"), 0o755);
+  try {
+    const { stderr } = runScript(dir, binDir, {
+      CLAUDE_CODE_OAUTH_TOKEN: "stub",
+    });
+    assert.match(stderr, /Using Claude-drafted changelog body/);
+    assert.match(
+      readFileSync(join(dir, "CHANGELOG.md"), "utf8"),
+      /^## \[5\.1\.0\] - \d{4}-\d{2}-\d{2}\n\nNo user-visible changes\.$/m,
     );
   } finally {
     rmSync(dir, { recursive: true, force: true });
