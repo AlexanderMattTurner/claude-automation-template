@@ -39,10 +39,10 @@ def _ladder_rungs() -> list[str]:
     """The Claude logins every credential ladder walks, in order."""
     text = LADDER.read_text(encoding="utf-8")
     block = re.search(
-        r"^CLAUDE_OAUTH_LADDER_VARS=\((.*?)^\)", text, re.MULTILINE | re.DOTALL
+        r"^CLAUDE_OAUTH_LADDER_VARS=\((?P<rungs>.*?)^\)", text, re.MULTILINE | re.DOTALL
     )
     assert block, f"no CLAUDE_OAUTH_LADDER_VARS in {LADDER}"
-    return block[1].split()
+    return block["rungs"].split()
 
 
 def _script_refs() -> list[tuple[str, str, str]]:
